@@ -1,6 +1,6 @@
 {
   "name": "caddy-proxy-stack",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "description": "Generic Docker Compose + caddy-docker-proxy stack template with Laravel/Vite/Reverb, Spring/Angular and platform-proxy examples.",
