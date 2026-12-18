@@ -1,0 +1,106 @@
+# Local development stack.
+# HTTP-only *.localhost sites, source bind mounts, and Node --watch.
+# Caddy publishes on a Docker-assigned host port (":80"): run `make urls`.
+# Run: docker compose -f docker-compose.local.yml up -d --build
+#
+# Prefix notes:
+#   Every caddy label key starts with the Caddy label prefix. It defaults to
+#   COMPOSE_PROJECT_NAME (which Compose derives from the directory name or -p),
+#   so two worktrees/stacks running their own Caddy do not read each other's
+#   labels. Keys must be list-form labels because Compose does not interpolate
+#   map keys.
+
+services:
+  caddy:
+    extends:
+      file: docker-compose.base.yml
+      service: caddy
+    ports:
+      - ":80"
+
+  web:
+    extends:
+      file: docker-compose.base.yml
+      service: web
+    volumes:
+      - ./apps/web/public:/usr/share/nginx/html:ro
+    labels:
+      # Site address is explicit http:// so local development needs no local CA.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=http://${APP_HOST:-app.${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}.localhost}"
+      # Same-origin gateway: /api/* and /events* are proxied to other services.
+      # Use service:port for cross-service targets; {{upstreams PORT}} only
+      # resolves the container/service that carries the label.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_0=/api/*"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_0.reverse_proxy=api:3001"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_1=/events*"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_1.reverse_proxy=realtime:3002"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 8080}}"
+
+  admin:
+    extends:
+      file: docker-compose.base.yml
+      service: admin
+    command: ["node", "--watch", "server.mjs"]
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+    volumes:
+      - ./apps/admin:/app
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=http://${ADMIN_HOST:-admin.${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}.localhost}"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.encode=zstd gzip"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 3000}}"
+
+  api:
+    extends:
+      file: docker-compose.base.yml
+      service: api
+    command: ["node", "--watch", "server.mjs"]
+    environment:
+      NODE_ENV: development
+      PORT: "3001"
+    volumes:
+      - ./apps/api:/app
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=http://${API_HOST:-api.${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}.localhost}"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.encode=zstd gzip"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 3001}}"
+
+  legacy:
+    extends:
+      file: docker-compose.base.yml
+      service: legacy
+    volumes:
+      - ./apps/legacy/public:/var/www/html:ro
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=http://${LEGACY_HOST:-legacy.${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}.localhost}"
+      # Caddy's fast path matcher is not regex; path_regexp needs the trailing
+      # $ anchor, escaped here as $$ so Compose emits a literal dollar sign.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.@dotfiles.path_regexp=/.*\\.(env|ini|log|sh|ya?ml|json|lock|git.*|svn.*|hg.*|docker.*|compose.*|caddy.*|conf.*|config.*)$$"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.respond_1=@dotfiles 403"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 80}}"
+
+  realtime:
+    extends:
+      file: docker-compose.base.yml
+      service: realtime
+    command: ["node", "--watch", "server.mjs"]
+    environment:
+      NODE_ENV: development
+      PORT: "3002"
+    volumes:
+      - ./apps/realtime:/app
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=http://${REALTIME_HOST:-realtime.${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}.localhost}"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 3002}}"
+      # Keep long-lived SSE/WebSocket responses unbuffered.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy.flush_interval=-1"
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  edge:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}-edge}
+    driver: bridge

@@ -1,0 +1,44 @@
+# Production on a platform proxy (Coolify by default). No Caddy container.
+# The nginx frontend is the single public entrypoint; it proxies /api and /ws
+# to the Spring API over the project network.
+
+services:
+  api:
+    build:
+      context: ../../apps/spring-api
+      dockerfile: Dockerfile.prod
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-spring-angular}}/spring-api:${TAG:-latest}
+    restart: always
+
+  web:
+    build:
+      context: ../../apps/angular-app
+      dockerfile: Dockerfile.prod
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-spring-angular}}/angular-app:${TAG:-latest}
+    restart: always
+    networks:
+      - default
+      - coolify
+    volumes:
+      - ./runtime/realtime-config.js:/usr/share/nginx/html/realtime-config.js:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${APP_DOMAIN:?set APP_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_0=/api/*"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_0.reverse_proxy=api:8080"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_1=/ws*"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_1.reverse_proxy=api:8080"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 8080}}"
+
+  db:
+    restart: always
+
+networks:
+  coolify:
+    name: ${COOLIFY_NETWORK:-coolify}
+    external: true

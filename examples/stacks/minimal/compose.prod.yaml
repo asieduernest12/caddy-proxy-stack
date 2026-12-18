@@ -1,0 +1,18 @@
+# Production on a platform proxy (Coolify by default).
+# No Caddy container and no published ports. CADDY_LABEL_PREFIX must match the
+# platform proxy (upstream default: caddy).
+
+services:
+  web:
+    restart: always
+    networks:
+      - default
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${APP_DOMAIN:?set APP_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 8080}}"
+
+networks:
+  coolify:
+    name: ${COOLIFY_NETWORK:-coolify}
+    external: true

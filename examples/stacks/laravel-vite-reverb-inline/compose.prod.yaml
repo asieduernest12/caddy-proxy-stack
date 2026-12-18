@@ -1,0 +1,37 @@
+# Production on a platform proxy (Coolify by default). No Caddy container.
+# The Shinsenter image keeps Reverb and the queue worker inline via s6.
+
+services:
+  app:
+    build:
+      context: ../../apps/laravel-api
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-inline}}/laravel-api:${TAG:-latest}
+    restart: always
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:?set APP_URL in .env.prod}
+      DISABLE_AUTORUN_FIX_OWNER_GROUP: "1"
+      LARAVEL_ENABLE_REVERB: "1"
+      LARAVEL_ENABLE_QUEUE_WORKER: "1"
+      LARAVEL_ENABLE_SCHEDULER: "1"
+    networks:
+      - default
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${APP_DOMAIN:?set APP_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_path_0=/ws*"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_path_0.reverse_proxy={{upstreams 8080}}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 80}}"
+
+  db:
+    restart: always
+
+  redis:
+    restart: always
+
+networks:
+  coolify:
+    name: ${COOLIFY_NETWORK:-coolify}
+    external: true

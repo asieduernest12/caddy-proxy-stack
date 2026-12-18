@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atlas Edge · caddy-docker-proxy template</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <p class="eyebrow">caddy-docker-proxy template</p>
+        <h1>Atlas Edge</h1>
+        <p class="lede">
+          One domain, multiple services. This static SPA is served by
+          <code>web:8080</code>; Caddy proxies <code>/api/*</code> to a Node API
+          and <code>/events*</code> to a realtime stream using Docker labels.
+        </p>
+        <div class="hero-actions">
+          <button id="refresh" type="button">Re-run checks</button>
+          <span id="origin" class="pill"></span>
+        </div>
+      </header>
+
+      <section class="grid" aria-label="Live service status">
+        <article class="card">
+          <div class="card-head">
+            <h2>API health</h2>
+            <span id="api-status" class="badge pending">checking</span>
+          </div>
+          <pre id="api-health">GET /api/health</pre>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h2>Cross-service call</h2>
+            <span id="hello-status" class="badge pending">checking</span>
+          </div>
+          <pre id="api-hello">GET /api/hello?name=Atlas</pre>
+        </article>
+
+        <article class="card card-wide">
+          <div class="card-head">
+            <h2>Realtime stream</h2>
+            <span id="events-status" class="badge pending">connecting</span>
+          </div>
+          <p class="muted">Server-sent events from <code>/events</code> (proxied to <code>realtime:3002</code>).</p>
+          <ol id="events" class="events"></ol>
+        </article>
+      </section>
+
+      <section class="routes">
+        <h2>Routes in this stack</h2>
+        <table>
+          <thead>
+            <tr><th>Host / path</th><th>Upstream</th><th>What it shows</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>app.atlas.localhost/</code></td><td><code>web:8080</code></td><td>Static SPA</td></tr>
+            <tr><td><code>app.atlas.localhost/api/*</code></td><td><code>api:3001</code></td><td>Same-origin REST path route</td></tr>
+            <tr><td><code>app.atlas.localhost/events*</code></td><td><code>realtime:3002</code></td><td>Same-origin streaming path route</td></tr>
+            <tr><td><code>admin.atlas.localhost</code></td><td><code>admin:3000</code></td><td>Node SSR frontend</td></tr>
+            <tr><td><code>api.atlas.localhost</code></td><td><code>api:3001</code></td><td>Direct API subdomain</td></tr>
+            <tr><td><code>legacy.atlas.localhost</code></td><td><code>legacy:80</code></td><td>PHP/Apache backend</td></tr>
+            <tr><td><code>realtime.atlas.localhost</code></td><td><code>realtime:3002</code></td><td>Direct stream subdomain</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

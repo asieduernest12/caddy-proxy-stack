@@ -1,0 +1,50 @@
+# Production on a platform proxy (Coolify by default). No Caddy container.
+# Reverb and queue are separate built CLI images.
+
+services:
+  app:
+    build:
+      context: ../../apps/laravel-api
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-split}}/laravel-api:${TAG:-latest}
+    restart: always
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:?set APP_URL in .env.prod}
+    networks:
+      - default
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${APP_DOMAIN:?set APP_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_path_0=/ws*"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_path_0.reverse_proxy=reverb:8080"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 80}}"
+
+  reverb:
+    build:
+      context: ../../apps/laravel-api
+      dockerfile: Dockerfile.cli
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-split}}/laravel-cli:${TAG:-latest}
+    restart: always
+    networks:
+      - default
+      - coolify
+
+  queue:
+    # Reuses the CLI image built by the reverb service.
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-split}}/laravel-cli:${TAG:-latest}
+    restart: always
+    depends_on:
+      - reverb
+
+  db:
+    restart: always
+
+  redis:
+    restart: always
+
+networks:
+  coolify:
+    name: ${COOLIFY_NETWORK:-coolify}
+    external: true

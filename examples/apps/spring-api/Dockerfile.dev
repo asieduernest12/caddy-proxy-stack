@@ -1,0 +1,16 @@
+FROM maven:3.9-eclipse-temurin-21-alpine
+
+WORKDIR /workspace
+
+# Cache dependencies in the image; the dev overlay also keeps /root/.m2 in a
+# named volume so rebuilds survive container recreation.
+COPY pom.xml ./
+RUN mvn -q -B dependency:go-offline
+
+COPY . .
+COPY docker/dev-entrypoint.sh /usr/local/bin/dev-entrypoint.sh
+RUN chmod +x /usr/local/bin/dev-entrypoint.sh
+
+EXPOSE 8080
+
+ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]

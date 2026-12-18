@@ -1,0 +1,28 @@
+# Future Dokploy deployment. Use INSTEAD of compose.prod.yaml.
+
+services:
+  app:
+    restart: always
+    networks:
+      - default
+      - dokploy-network
+
+  reverb:
+    restart: always
+    networks:
+      - default
+      - dokploy-network
+
+  queue:
+    restart: always
+
+  db:
+    restart: always
+
+  redis:
+    restart: always
+
+networks:
+  dokploy-network:
+    name: ${DOKPLOY_NETWORK:-dokploy-network}
+    external: true

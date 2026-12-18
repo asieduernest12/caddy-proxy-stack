@@ -1,0 +1,65 @@
+# Future Dokploy deployment. Use INSTEAD of docker-compose.prod.yml.
+#
+# Dokploy terminates ingress with Traefik and injects routing labels from its
+# domain settings, so this file has no caddy labels and no Caddy container.
+# Attach public services to the external `dokploy-network` and let Dokploy map
+# domains to them.
+#
+# Run: docker compose -f docker-compose.dokploy.yml up -d --build
+#
+# This is intentionally a stub until a real Dokploy instance is available to
+# verify against.
+
+services:
+  web:
+    extends:
+      file: docker-compose.base.yml
+      service: web
+    restart: always
+    networks:
+      - edge
+      - dokploy-network
+
+  admin:
+    extends:
+      file: docker-compose.base.yml
+      service: admin
+    restart: always
+    networks:
+      - edge
+      - dokploy-network
+
+  api:
+    extends:
+      file: docker-compose.base.yml
+      service: api
+    restart: always
+    networks:
+      - edge
+      - dokploy-network
+
+  legacy:
+    extends:
+      file: docker-compose.base.yml
+      service: legacy
+    restart: always
+    networks:
+      - edge
+      - dokploy-network
+
+  realtime:
+    extends:
+      file: docker-compose.base.yml
+      service: realtime
+    restart: always
+    networks:
+      - edge
+      - dokploy-network
+
+networks:
+  edge:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}-edge}
+    driver: bridge
+  dokploy-network:
+    name: ${DOKPLOY_NETWORK:-dokploy-network}
+    external: true

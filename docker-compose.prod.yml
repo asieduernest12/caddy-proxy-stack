@@ -1,0 +1,91 @@
+# Production deployment behind a platform proxy (Coolify by default).
+#
+# There is no Caddy container and no published host port. The platform's
+# caddy-docker-proxy reads the labels below from containers attached to the
+# external `coolify` network.
+#
+# Run: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+#
+# CADDY_LABEL_PREFIX must match the platform proxy's --label-prefix. It
+# defaults to `caddy`, the caddy-docker-proxy upstream default. Keep the label
+# prefix shared in production: one platform proxy aggregates every app, and
+# hostnames disambiguate them.
+
+services:
+  web:
+    extends:
+      file: docker-compose.base.yml
+      service: web
+    restart: always
+    networks:
+      - edge
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${APP_DOMAIN:?set APP_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.encode=zstd gzip"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_0=/api/*"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_0.reverse_proxy=api:3001"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_1=/events*"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.handle_1.reverse_proxy=realtime:3002"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 8080}}"
+
+  admin:
+    extends:
+      file: docker-compose.base.yml
+      service: admin
+    restart: always
+    networks:
+      - edge
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${ADMIN_DOMAIN:?set ADMIN_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.encode=zstd gzip"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 3000}}"
+
+  api:
+    extends:
+      file: docker-compose.base.yml
+      service: api
+    restart: always
+    networks:
+      - edge
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${API_DOMAIN:?set API_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.encode=zstd gzip"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 3001}}"
+
+  legacy:
+    extends:
+      file: docker-compose.base.yml
+      service: legacy
+    restart: always
+    networks:
+      - edge
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${LEGACY_DOMAIN:?set LEGACY_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.@dotfiles.path_regexp=/.*\\.(env|ini|log|sh|ya?ml|json|lock|git.*|svn.*|hg.*|docker.*|compose.*|caddy.*|conf.*|config.*)$$"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.respond_1=@dotfiles 403"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 80}}"
+
+  realtime:
+    extends:
+      file: docker-compose.base.yml
+      service: realtime
+    restart: always
+    networks:
+      - edge
+      - coolify
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}_0=${REALTIME_DOMAIN:?set REALTIME_DOMAIN in .env.prod}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy={{upstreams 3002}}"
+      - "${CADDY_LABEL_PREFIX:-caddy}_0.reverse_proxy.flush_interval=-1"
+
+networks:
+  edge:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}-edge}
+    driver: bridge
+  coolify:
+    name: ${COOLIFY_NETWORK:-coolify}
+    external: true

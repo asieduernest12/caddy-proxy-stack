@@ -1,0 +1,23 @@
+# Local production-like testing: adds a standalone Caddy to the prod services.
+# Use together with docker-compose.prod.yml and an env file with *.localhost
+# domains, for example:
+#
+#   CADDY_LABEL_PREFIX=$(basename "$PWD") \
+#     docker compose --env-file .env.prod \
+#       -f docker-compose.prod.yml -f docker-compose.prod-local.yml up -d --build
+#
+# Caddy publishes on Docker-assigned ports, so nothing collides with other
+# worktrees. `make prod-local-up` creates the coolify network if it is missing.
+
+services:
+  caddy:
+    extends:
+      file: docker-compose.base.yml
+      service: caddy
+    restart: unless-stopped
+    ports:
+      - ":80"
+      - ":443"
+      - ":443/udp"
+    labels:
+      - "${CADDY_LABEL_PREFIX:-caddy}.email=${ACME_EMAIL:-internal@localhost}"

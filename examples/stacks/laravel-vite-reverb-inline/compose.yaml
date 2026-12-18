@@ -1,0 +1,94 @@
+# Shared Laravel services. Shinsenter's Laravel image already runs nginx +
+# PHP-FPM, Composer, and the s6 services for Reverb / queue / scheduler.
+# compose.dev.yaml adds Caddy and Vite; compose.prod.yaml adds platform labels.
+
+x-laravel-env: &laravel-env
+  APP_NAME: Atlas Laravel
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-true}
+  APP_KEY: ${APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+  # Empty in dev so Laravel derives the host (and Docker-assigned port) from
+  # the request. Production sets a real URL.
+  APP_URL: ${APP_URL:-}
+  LOG_CHANNEL: stderr
+  SESSION_DRIVER: cookie
+  CACHE_STORE: file
+  QUEUE_CONNECTION: redis
+  REDIS_HOST: redis
+  BROADCAST_CONNECTION: reverb
+  REVERB_APP_ID: ${REVERB_APP_ID:-1}
+  REVERB_APP_KEY: ${REVERB_APP_KEY:-atlas-key}
+  REVERB_APP_SECRET: ${REVERB_APP_SECRET:-atlas-secret-change-me}
+  REVERB_HOST: 127.0.0.1
+  REVERB_PORT: "8080"
+  REVERB_SCHEME: http
+  REVERB_SERVER_HOST: 0.0.0.0
+  REVERB_SERVER_PORT: "8080"
+  DB_CONNECTION: pgsql
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_DATABASE: ${POSTGRES_DB:-atlas}
+  DB_USERNAME: ${POSTGRES_USER:-atlas}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-atlas}
+  # No migrations are needed for this demo.
+  LARAVEL_AUTO_MIGRATION: "0"
+  LARAVEL_ENABLE_SCHEDULER: "0"
+
+services:
+  app:
+    image: ${LARAVEL_IMAGE:-shinsenter/laravel:dev-php8.4}
+    restart: unless-stopped
+    environment:
+      <<: *laravel-env
+      # Inline variant: Reverb and the queue worker run as s6 services inside
+      # this container, like recent Laravel setups.
+      LARAVEL_ENABLE_REVERB: "1"
+      LARAVEL_ENABLE_QUEUE_WORKER: "1"
+    expose:
+      - "80"
+      - "8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:2020/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-atlas}
+      POSTGRES_USER: ${POSTGRES_USER:-atlas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-atlas}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-atlas} -d ${POSTGRES_DB:-atlas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  dbdata:
+  redisdata:
+
+networks:
+  default:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-inline}-edge}

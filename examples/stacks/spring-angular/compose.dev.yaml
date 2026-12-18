@@ -1,0 +1,52 @@
+# Development: Caddy on a Docker-assigned port, Angular CLI dev server with
+# HMR, and the Spring API behind /api/* and /ws*.
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-serfriz/caddy-crowdsec-geoip-ratelimit-security-dockerproxy:2.10}
+    restart: unless-stopped
+    ports:
+      - ":80"
+    command: ["caddy", "docker-proxy", "--label-prefix=${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}"]
+    environment:
+      CADDY_INGRESS_NETWORKS: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-spring-angular}-edge}
+      CADDY_DOCKER_POLLING_INTERVAL: 2s
+      CADDY_DOCKER_EVENT_THROTTLE_INTERVAL: 2s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}.auto_https=off"
+
+  api:
+    volumes:
+      - ../../apps/spring-api:/workspace
+      - m2:/root/.m2
+
+  web:
+    expose:
+      - "4200"
+    volumes:
+      - ../../apps/angular-app:/app
+      - node_modules:/app/node_modules
+      - ./runtime/realtime-config.js:/app/public/realtime-config.js:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=${CADDY_APP_DOMAIN:-*.${COMPOSE_PROJECT_NAME:-spring}.localhost, :80}"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_0=/api/*"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_0.reverse_proxy=api:8080"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_1=/ws*"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_1.reverse_proxy=api:8080"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 4200}}"
+
+volumes:
+  m2:
+  node_modules:
+  caddy_data:
+  caddy_config:

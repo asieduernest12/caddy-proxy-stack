@@ -1,0 +1,53 @@
+name: Prechecks
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  prechecks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Script tests
+        run: npm run test:scripts
+
+      - name: Validate Compose variants
+        run: npm run check:compose
+
+      - name: Minimal example smoke
+        run: |
+          cd examples/stacks/minimal
+          make up
+          make smoke
+          make down
+
+      - name: Start local stack
+        run: docker compose -f docker-compose.local.yml up -d --build --wait
+
+      - name: Smoke test
+        run: ./scripts/smoke-test.sh
+
+      - name: Dump diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -f docker-compose.local.yml ps
+          docker compose -f docker-compose.local.yml logs --no-color --tail=200
+          ./scripts/show-caddyfile.sh || true
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.local.yml down -v --remove-orphans

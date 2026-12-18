@@ -1,0 +1,6 @@
+.git
+node_modules
+dist
+.angular
+public/realtime-config.js
+*.log

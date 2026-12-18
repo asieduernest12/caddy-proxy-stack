@@ -1,0 +1,63 @@
+# Development: standalone Caddy on a Docker-assigned port, Laravel on the
+# Shinsenter image, Vite in a Node sidecar sharing the source tree.
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-serfriz/caddy-crowdsec-geoip-ratelimit-security-dockerproxy:2.10}
+    restart: unless-stopped
+    ports:
+      - ":80"
+    command: ["caddy", "docker-proxy", "--label-prefix=${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}"]
+    environment:
+      CADDY_INGRESS_NETWORKS: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-inline}-edge}
+      CADDY_DOCKER_POLLING_INTERVAL: 2s
+      CADDY_DOCKER_EVENT_THROTTLE_INTERVAL: 2s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    labels:
+      # Keep the wildcard site address but do not redirect to an unknown port.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}.auto_https=off"
+
+  app:
+    volumes:
+      - ../../apps/laravel-api:/var/www/html
+      - vendor:/var/www/html/vendor
+      - ../../../.env.version:/var/www/.env.version:ro
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=${CADDY_APP_DOMAIN:-*.${COMPOSE_PROJECT_NAME:-laravel}.localhost, :80}"
+      # Vite serves the HMR client, source assets and the relative /build URLs
+      # Laravel emits while public/hot contains ".".
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.@vite.path=/@* /resources/* /vendor/* /node_modules* /build/* /hmr*"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_0=@vite"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_0.reverse_proxy=vite:5173"
+      # Reverb runs in this same container in the inline variant.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_path_1=/ws*"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.handle_path_1.reverse_proxy={{upstreams 8080}}"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 80}}"
+
+  vite:
+    image: node:22-alpine
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - "[ -x node_modules/.bin/vite ] || npm install --no-package-lock; exec npm run dev -- --host 0.0.0.0 --port 5173 --strictPort"
+    volumes:
+      - ../../apps/laravel-api:/app
+      - node_modules:/app/node_modules
+    expose:
+      - "5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/@vite/client').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  vendor:
+  node_modules:
+  caddy_data:
+  caddy_config:

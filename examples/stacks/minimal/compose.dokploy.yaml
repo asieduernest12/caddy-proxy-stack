@@ -1,0 +1,15 @@
+# Future Dokploy deployment. Use INSTEAD of compose.prod.yaml.
+# Dokploy's Traefik proxy injects routing labels from its domain settings;
+# attach public services to the external dokploy-network.
+
+services:
+  web:
+    restart: always
+    networks:
+      - default
+      - dokploy-network
+
+networks:
+  dokploy-network:
+    name: ${DOKPLOY_NETWORK:-dokploy-network}
+    external: true

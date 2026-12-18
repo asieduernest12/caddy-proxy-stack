@@ -1,0 +1,156 @@
+# Shared service definitions for every environment.
+# Do not start this file directly: use docker-compose.local.yml (development)
+# or docker-compose.prod.yml (production), which extend these services.
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-lucaslorentz/caddy-docker-proxy:2.10-alpine}
+    restart: unless-stopped
+    environment:
+      CADDY_DOCKER_MODE: standalone
+      CADDY_DOCKER_LABEL_PREFIX: ${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}
+      CADDY_INGRESS_NETWORKS: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}-edge}
+      CADDY_DOCKER_POLLING_INTERVAL: 2s
+      CADDY_DOCKER_EVENT_THROTTLE_INTERVAL: 2s
+      CADDY_ADMIN: 127.0.0.1:2019
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O - http://127.0.0.1:2019/config/ >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}}/web:${TAG:-local}
+    restart: unless-stopped
+    expose:
+      - "8080"
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  admin:
+    build:
+      context: ./apps/admin
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}}/admin:${TAG:-local}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    expose:
+      - "3000"
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}}/api:${TAG:-local}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+    expose:
+      - "3001"
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  legacy:
+    build:
+      context: ./apps/legacy
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}}/legacy:${TAG:-local}
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "php -r \"exit(@file_get_contents('http://127.0.0.1/health.php') === false ? 1 : 0);\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  realtime:
+    build:
+      context: ./apps/realtime
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}}/realtime:${TAG:-local}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3002"
+    expose:
+      - "3002"
+    networks:
+      - edge
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3002/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  edge:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-caddy-proxy-stack}-edge}
+    driver: bridge

@@ -1,0 +1,34 @@
+# Development: standalone Caddy on a Docker-assigned host port.
+# The wildcard site address is the default for a single-service project.
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-serfriz/caddy-crowdsec-geoip-ratelimit-security-dockerproxy:2.10}
+    restart: unless-stopped
+    ports:
+      - ":80"
+    command: ["caddy", "docker-proxy", "--label-prefix=${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}"]
+    environment:
+      CADDY_INGRESS_NETWORKS: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-minimal}-edge}
+      CADDY_DOCKER_POLLING_INTERVAL: 2s
+      CADDY_DOCKER_EVENT_THROTTLE_INTERVAL: 2s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    labels:
+      # HTTP-only dev: keep the wildcard site address but do not redirect to
+      # https on an unknown Docker-assigned port.
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}.auto_https=off"
+
+  web:
+    labels:
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0=${CADDY_APP_DOMAIN:-*.${COMPOSE_PROJECT_NAME:-minimal}.localhost, :80}"
+      - "${CADDY_LABEL_PREFIX:-${COMPOSE_PROJECT_NAME:-caddy}}_0.reverse_proxy={{upstreams 8080}}"
+
+volumes:
+  caddy_data:
+  caddy_config:

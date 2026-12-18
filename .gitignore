@@ -1,0 +1,19 @@
+# Local environment files
+.env
+.env.prod
+.env.local
+.env.runtime
+
+# Generated Caddy state if ever bind-mounted locally
+Caddyfile.autosave
+caddy_data/
+caddy_config/
+*.log
+
+# Node tooling
+node_modules/
+
+# OS/editor noise
+.DS_Store
+.idea/
+.vscode/

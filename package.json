@@ -1,0 +1,29 @@
+{
+  "name": "caddy-proxy-stack",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Generic Docker Compose + caddy-docker-proxy stack template with Laravel/Vite/Reverb, Spring/Angular and platform-proxy examples.",
+  "license": "MIT",
+  "scripts": {
+    "write-envs": "node scripts/write-env-version.mjs",
+    "release": "git log --oneline -n1 | grep 'chore(release)' && echo 'No releasable commits, make and commit changes' || npx commit-and-tag-version -a",
+    "unrelease": "git log --oneline -n1 | grep -v 'chore(release)' && echo \"No resetable release, run commit-and-tag-version\" || (git tag -d v$(git log --oneline -n1 | awk '{print $3}') && git reset HEAD~1)",
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "check:compose": "docker compose -f docker-compose.local.yml config -q && docker compose --env-file .env.prod.example -f docker-compose.prod.yml config -q && docker compose -f docker-compose.dokploy.yml config -q && for d in examples/stacks/*/; do (cd \"$d\" && make config); done",
+    "precheck": "npm run test:scripts && npm run check:compose"
+  },
+  "devDependencies": {
+    "commit-and-tag-version": "^12.5.0"
+  },
+  "commit-and-tag-version": {
+    "bumpFiles": [
+      "version.txt",
+      "package.json"
+    ],
+    "scripts": {
+      "postbump": "npm run write-envs && git add .env.version",
+      "prerelease": "git log --oneline -n1 | grep -v 'chore(release)' && exit 0 || (echo 'No deving releasable commits, make and commit changes' && exit 1)"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+# Shared services. compose.dev.yaml adds Caddy and live dev servers;
+# compose.prod.yaml adds built images and platform labels.
+
+services:
+  api:
+    build:
+      context: ../../apps/spring-api
+      dockerfile: Dockerfile.dev
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-spring-angular}}/spring-api:${TAG:-local}
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/api/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  web:
+    build:
+      context: ../../apps/angular-app
+      dockerfile: Dockerfile.dev
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-spring-angular}}/angular-app:${TAG:-local}
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-atlas}
+      POSTGRES_USER: ${POSTGRES_USER:-atlas}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-atlas}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-atlas} -d ${POSTGRES_DB:-atlas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  dbdata:
+
+networks:
+  default:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-spring-angular}-edge}

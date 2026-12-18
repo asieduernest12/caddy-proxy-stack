@@ -1,0 +1,22 @@
+# Shared definitions. Run with compose.dev.yaml (development) or
+# compose.prod.yaml (platform deployment).
+
+services:
+  web:
+    build:
+      context: ../../apps/minimal-web
+      dockerfile: Dockerfile
+    image: ${IMAGE_PREFIX:-${COMPOSE_PROJECT_NAME:-minimal}}/minimal-web:${TAG:-local}
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+networks:
+  default:
+    name: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-minimal}-edge}

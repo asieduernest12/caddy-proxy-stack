@@ -1,0 +1,20 @@
+# Future Dokploy deployment. Use INSTEAD of compose.prod.yaml.
+# Dokploy injects Traefik labels from its domain settings.
+
+services:
+  app:
+    restart: always
+    networks:
+      - default
+      - dokploy-network
+
+  db:
+    restart: always
+
+  redis:
+    restart: always
+
+networks:
+  dokploy-network:
+    name: ${DOKPLOY_NETWORK:-dokploy-network}
+    external: true

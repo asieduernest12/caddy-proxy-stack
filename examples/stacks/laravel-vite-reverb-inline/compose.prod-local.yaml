@@ -1,0 +1,24 @@
+# Local production-like test: adds a standalone Caddy to compose.prod.yaml.
+# `make prod-local-up` creates the coolify network if it is missing.
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-serfriz/caddy-crowdsec-geoip-ratelimit-security-dockerproxy:2.10}
+    restart: unless-stopped
+    ports:
+      - ":80"
+      - ":443"
+      - ":443/udp"
+    command: ["caddy", "docker-proxy", "--label-prefix=${CADDY_LABEL_PREFIX:-caddy}"]
+    environment:
+      CADDY_INGRESS_NETWORKS: ${EDGE_NETWORK:-${COMPOSE_PROJECT_NAME:-laravel-vite-reverb-inline}-edge}
+      CADDY_DOCKER_POLLING_INTERVAL: 2s
+      CADDY_DOCKER_EVENT_THROTTLE_INTERVAL: 2s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
